@@ -1,0 +1,1309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📈 NSE Pattern Scanner — Cup &amp; Handle / Double Bottom</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: #11151f;
+    --panel2: #161b27;
+    --border: #212a3a;
+    --text: #d6dbe6;
+    --muted: #8a93a6;
+    --teal: #26a69a;
+    --teal-bright: #4dd0c4;
+    --red: #ef5350;
+    --amber: #ffb74d;
+    --violet: #a78bfa;
+    --blue: #4f8cff;
+    --mono: "SF Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── Header ─────────────────────────────────────────── */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 18px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 { font-size: 17px; font-weight: 700; letter-spacing: .2px; }
+  header .sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .btn {
+    background: var(--panel2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 7px 14px; font-size: 13px; cursor: pointer;
+    transition: background .15s, border-color .15s;
+    white-space: nowrap;
+  }
+  .btn:hover { background: #1c2333; border-color: #2e3a52; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.primary { background: var(--teal); border-color: var(--teal); color: #04211e; font-weight: 700; }
+  .btn.primary:hover { background: var(--teal-bright); }
+  .btn.danger { background: #3a1d1d; border-color: #5c2b2b; color: #ff9a97; }
+
+  /* ── Toolbar ────────────────────────────────────────── */
+  .toolbar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 10px 18px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .toolbar input[type="text"] {
+    background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 7px 10px; font-size: 13px; width: 150px;
+    font-family: var(--mono);
+  }
+  .toolbar input[type="text"]:focus { outline: none; border-color: var(--teal); }
+  .toolbar select {
+    background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 7px 8px; font-size: 13px;
+  }
+  #status { font-size: 12.5px; color: var(--muted); margin-left: auto; text-align: right; }
+  #progressTrack {
+    height: 3px; background: var(--border); width: 100%;
+    position: relative; display: none;
+  }
+  #progressBar {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--teal), var(--teal-bright));
+    transition: width .25s ease;
+  }
+
+  /* ── Layout ─────────────────────────────────────────── */
+  main { flex: 1; display: grid; grid-template-columns: 330px 1fr; min-height: 0; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; grid-template-rows: 320px 1fr; } }
+
+  /* ── Sidebar ────────────────────────────────────────── */
+  aside {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .side-controls {
+    padding: 10px 12px; border-bottom: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .seg { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .seg button {
+    flex: 1; background: transparent; color: var(--muted);
+    border: none; padding: 6px 4px; font-size: 12px; cursor: pointer;
+  }
+  .seg button.on { background: var(--panel2); color: var(--text); font-weight: 600; }
+  .sort-row { display: flex; gap: 8px; align-items: center; }
+  .sort-row label { font-size: 11.5px; color: var(--muted); }
+  .sort-row select {
+    flex: 1; background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 5px 8px; font-size: 12.5px;
+  }
+  #resultsList { flex: 1; overflow-y: auto; padding: 8px; }
+  .empty-msg { color: var(--muted); font-size: 13px; text-align: center; padding: 40px 16px; }
+
+  .card {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 12px; margin-bottom: 8px; cursor: pointer;
+    transition: border-color .15s, transform .1s;
+  }
+  .card:hover { border-color: #34415c; }
+  .card.active { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal); }
+  .card .row1 { display: flex; align-items: center; gap: 8px; }
+  .card .sym { font-family: var(--mono); font-weight: 700; font-size: 14px; }
+  .card .conf { margin-left: auto; font-family: var(--mono); font-size: 15px; font-weight: 700; }
+  .conf.hi { color: var(--teal-bright); }
+  .conf.mid { color: var(--amber); }
+  .conf.lo { color: var(--muted); }
+  .badge {
+    font-size: 9.5px; font-weight: 700; letter-spacing: .4px;
+    padding: 2px 6px; border-radius: 4px;
+  }
+  .badge.cup { background: rgba(38,166,154,.15); color: var(--teal-bright); }
+  .badge.dbl { background: rgba(167,139,250,.15); color: var(--violet); }
+  .chip {
+    font-size: 10.5px; font-family: var(--mono);
+    padding: 1px 6px; border-radius: 4px;
+    background: var(--bg); color: var(--muted); border: 1px solid var(--border);
+  }
+  .chip.green { color: var(--teal-bright); border-color: rgba(38,166,154,.4); }
+  .chip.amber { color: var(--amber); border-color: rgba(255,183,77,.4); }
+  .chip.blue { color: var(--blue); border-color: rgba(79,140,255,.4); }
+  .chip.hot { color: #ffd166; border-color: rgba(255,209,102,.55); background: rgba(255,183,77,.08); font-weight: 700; }
+  .card .row2 { display: flex; align-items: center; gap: 6px; margin-top: 7px; }
+  .confbar { flex: 1; height: 4px; background: var(--bg); border-radius: 2px; overflow: hidden; }
+  .confbar > div { height: 100%; border-radius: 2px; }
+
+  /* ── Content / Chart ────────────────────────────────── */
+  .content { overflow-y: auto; padding: 16px 18px; min-width: 0; }
+  .chart-wrap {
+    position: relative;
+    height: clamp(280px, 46vh, 540px);
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px;
+  }
+  .vol-wrap {
+    position: relative; height: 110px; margin-top: 10px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 8px 12px;
+  }
+  .chart-empty {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 14px; flex-direction: column; gap: 8px;
+  }
+  .chart-empty .big { font-size: 34px; opacity: .5; }
+
+  /* ── Info panel ─────────────────────────────────────── */
+  #infoPanel { margin-top: 14px; display: none; }
+  .info-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 10px;
+  }
+  .info-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .info-card .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .info-card .val { font-family: var(--mono); font-size: 16px; font-weight: 700; margin-top: 4px; }
+  .info-card .det { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+  .val.green { color: var(--teal-bright); }
+  .val.amber { color: var(--amber); }
+  .val.violet { color: var(--violet); }
+  .val.red { color: var(--red); }
+
+  footer {
+    padding: 6px 18px; font-size: 11px; color: var(--muted);
+    background: var(--panel); border-top: 1px solid var(--border);
+  }
+
+  /* ── Modal ──────────────────────────────────────────── */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,.6); z-index: 50;
+    align-items: center; justify-content: center;
+  }
+  .modal-overlay.show { display: flex; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    width: min(560px, 92vw); max-height: 84vh; display: flex; flex-direction: column;
+    padding: 18px;
+  }
+  .modal h2 { font-size: 15px; margin-bottom: 4px; }
+  .modal .hint { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .modal textarea {
+    background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; font-family: var(--mono); font-size: 12.5px;
+    height: 300px; resize: vertical;
+  }
+  .modal textarea:focus { outline: none; border-color: var(--teal); }
+  .modal .actions { display: flex; gap: 8px; margin-top: 12px; justify-content: flex-end; }
+  #wlCount { font-size: 12px; color: var(--muted); margin-right: auto; align-self: center; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>📈 Stock Pattern Scanner</h1>
+    <div class="sub">Cup &amp; Handle · Double Bottom — NSE / BSE (Yahoo Finance)</div>
+  </div>
+  <button class="btn" id="watchlistBtn">⚙ Watchlist</button>
+</header>
+
+<div class="toolbar">
+  <button class="btn primary" id="scanBtn">▶ Scan</button>
+  <select id="universeSel" title="Which stocks to scan">
+    <option value="watchlist">My watchlist</option>
+    <option value="allnse">All NSE equities (~2,100)</option>
+  </select>
+  <input type="text" id="addInput" placeholder="Add symbol… IRFC" spellcheck="false">
+  <button class="btn" id="addBtn">+ Add</button>
+  <button class="btn" id="exportBtn">⬇ Export CSV</button>
+  <span id="status">Ready — watchlist loaded</span>
+</div>
+<div id="progressTrack"><div id="progressBar"></div></div>
+
+<main>
+  <aside>
+    <div class="side-controls">
+      <div class="seg" id="filterSeg">
+        <button data-f="all">All</button>
+        <button data-f="cup-handle" class="on">Cup &amp; Handle</button>
+        <button data-f="double-bottom">Dbl Bottom</button>
+      </div>
+      <div class="sort-row">
+        <label for="sortSel">Sort</label>
+        <select id="sortSel">
+          <option value="stage" selected>Stage (setups first)</option>
+          <option value="confidence">Confidence (high → low)</option>
+          <option value="symbol">Symbol (A → Z)</option>
+          <option value="pattern">Pattern type</option>
+        </select>
+      </div>
+    </div>
+    <div id="resultsList">
+      <div class="empty-msg">No patterns yet.<br>Hit <b>▶ Scan Watchlist</b> to start.</div>
+    </div>
+  </aside>
+
+  <section class="content">
+    <div class="chart-wrap">
+      <canvas id="priceChart"></canvas>
+      <div class="chart-empty" id="chartEmpty">
+        <div class="big">📊</div>
+        <div>Select a result to view the pattern chart</div>
+      </div>
+    </div>
+    <div class="vol-wrap" id="volWrap" style="display:none">
+      <canvas id="volChart"></canvas>
+    </div>
+    <div id="infoPanel"></div>
+  </section>
+</main>
+
+<footer>Data: Yahoo Finance via public CORS proxy (delayed quotes). Pattern detection is heuristic — for research/education only, not investment advice.</footer>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <h2>Edit Watchlist</h2>
+    <div class="hint">One symbol per line (or comma-separated). Suffix <b>.NS</b> (NSE) / <b>.BO</b> (BSE) is added automatically when missing (defaults to .NS).</div>
+    <textarea id="wlText" spellcheck="false"></textarea>
+    <div class="actions">
+      <span id="wlCount"></span>
+      <button class="btn danger" id="wlReset">Reset to default 90</button>
+      <button class="btn" id="wlCancel">Cancel</button>
+      <button class="btn primary" id="wlSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ════════════════════════════════════════════════════════
+   CONFIG
+   ════════════════════════════════════════════════════════ */
+Chart.register(window['chartjs-plugin-annotation']);
+
+const DAILY_WINDOWS  = [40, 60, 90, 130, 180, 252];
+const WEEKLY_WINDOWS = [26, 40, 52, 78, 104];
+const BATCH_SIZE = 5;
+const BATCH_DELAY_MS = 350;
+const MIN_CONFIDENCE = 40;
+const LS_KEY = 'pscan.watchlist.v1';
+
+// corsproxy first: it is fast and reliable for localhost origins (which this app
+// requires anyway); allorigins is the slower, origin-agnostic fallback
+const PROXIES = [
+  u => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
+  u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
+];
+
+const DEFAULT_WATCHLIST = [
+  'RELIANCE','TCS','HDFCBANK','ICICIBANK','INFY','HINDUNILVR','ITC','SBIN','BHARTIARTL','KOTAKBANK',
+  'LT','AXISBANK','ASIANPAINT','MARUTI','SUNPHARMA','TITAN','ULTRACEMCO','WIPRO','ONGC','NTPC',
+  'POWERGRID','M&M','TMPV','TATASTEEL','BAJFINANCE','BAJAJFINSV','HCLTECH','ADANIENT','ADANIPORTS','COALINDIA',
+  'JSWSTEEL','GRASIM','HINDALCO','DRREDDY','CIPLA','DIVISLAB','APOLLOHOSP','EICHERMOT','HEROMOTOCO','BAJAJ-AUTO',
+  'BRITANNIA','NESTLEIND','TATACONSUM','INDUSINDBK','SBILIFE','HDFCLIFE','TECHM','LTIM','BPCL','IOC',
+  'GAIL','VEDL','GODREJCP','DABUR','MARICO','PIDILITIND','BERGEPAINT','HAVELLS','SIEMENS','ABB',
+  'DLF','GODREJPROP','INDIGO','IRCTC','TRENT','DMART','MPHASIS','PERSISTENT','COFORGE','POLYCAB',
+  'ASTRAL','CUMMINSIND','BHARATFORG','MOTHERSON','BEL','HAL','AMBUJACEM','ACC','SHREECEM','JINDALSTEL',
+  'SAIL','NMDC','PETRONET','COLPAL','VOLTAS','TVSMOTOR','ASHOKLEY','TATAPOWER','CHOLAFIN','AUROPHARMA',
+].map(s => s + '.NS');
+
+const COLORS = {
+  teal: '#26a69a', tealBright: '#4dd0c4', red: '#ef5350',
+  amber: '#ffb74d', violet: '#a78bfa', blue: '#4f8cff',
+  muted: '#8a93a6', grid: 'rgba(33,42,58,.6)',
+};
+const MONO = '"SF Mono", ui-monospace, Menlo, Consolas, monospace';
+
+/* ════════════════════════════════════════════════════════
+   STATE
+   ════════════════════════════════════════════════════════ */
+const STATE = {
+  results: [],          // pattern result objects
+  selectedId: null,
+  filter: 'cup-handle', // cup & handle is the primary focus
+  sort: 'stage',
+  scanning: false,
+  cancel: false,
+};
+let priceChart = null;
+let volChart = null;
+
+/* ════════════════════════════════════════════════════════
+   HELPERS
+   ════════════════════════════════════════════════════════ */
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const avg = arr => arr.length ? arr.reduce((s, v) => s + v, 0) / arr.length : 0;
+
+// 0 outside [lo,hi], 1 inside [idealLo,idealHi], linear ramps between
+function scoreRange(x, lo, idealLo, idealHi, hi) {
+  if (x <= lo || x >= hi) return 0;
+  if (x >= idealLo && x <= idealHi) return 1;
+  return x < idealLo ? (x - lo) / (idealLo - lo) : (hi - x) / (hi - idealHi);
+}
+
+// centered moving average
+function smooth(arr, w) {
+  const half = Math.floor(w / 2), out = [];
+  for (let i = 0; i < arr.length; i++) {
+    let s = 0, c = 0;
+    for (let d = -half; d <= half; d++) {
+      const k = i + d;
+      if (k >= 0 && k < arr.length) { s += arr[k]; c++; }
+    }
+    out.push(s / c);
+  }
+  return out;
+}
+
+const fmtPrice = v => '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const fmtVol = v => v.toLocaleString('en-IN', { notation: 'compact', maximumFractionDigits: 1 });
+const fmtDateFull = t => new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const fmtDateAxis = (t, tf) => tf === 'weekly'
+  ? new Date(t).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' })
+  : new Date(t).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+
+function getWatchlist() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) { const l = JSON.parse(raw); if (Array.isArray(l) && l.length) return l; }
+  } catch (e) { /* fall through */ }
+  return [...DEFAULT_WATCHLIST];
+}
+function saveWatchlist(list) { localStorage.setItem(LS_KEY, JSON.stringify(list)); }
+function normalizeSymbol(s) {
+  s = s.trim().toUpperCase();
+  if (!s) return null;
+  if (!/\.(NS|BO)$/.test(s)) s += '.NS';
+  return s;
+}
+
+/* ════════════════════════════════════════════════════════
+   DATA FETCHING — Yahoo Finance via CORS proxy
+   ════════════════════════════════════════════════════════ */
+async function fetchBars(symbol, range, interval) {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}` +
+              `?range=${range}&interval=${interval}&includePrePost=false`;
+  let lastErr = null;
+  for (const wrap of PROXIES) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 20000);
+      const res = await fetch(wrap(url), { signal: ctrl.signal });
+      clearTimeout(timer);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      const r = json && json.chart && json.chart.result && json.chart.result[0];
+      if (!r || !r.timestamp) {
+        throw new Error((json && json.chart && json.chart.error && json.chart.error.description) || 'no data');
+      }
+      const q = r.indicators.quote[0];
+      const bars = [];
+      for (let i = 0; i < r.timestamp.length; i++) {
+        const c = q.close[i];
+        if (c == null) continue;
+        bars.push({
+          t: r.timestamp[i] * 1000,
+          o: q.open[i] ?? c, h: q.high[i] ?? c, l: q.low[i] ?? c,
+          c, v: q.volume[i] ?? 0,
+        });
+      }
+      if (bars.length < 20) throw new Error('insufficient history');
+      return bars;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('all proxies failed');
+}
+
+/* ════════════════════════════════════════════════════════
+   SCAN UNIVERSE — watchlist or full NSE equity master list
+   ════════════════════════════════════════════════════════ */
+const NSE_LIST_URL = 'https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv';
+const NSE_CACHE_KEY = 'pscan.allnse.v1';
+
+async function getAllNseSymbols() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(NSE_CACHE_KEY));
+    if (cached && Date.now() - cached.ts < 86400000 && cached.list.length > 500) return cached.list;
+  } catch (e) { /* refetch */ }
+  setStatus('Fetching NSE equity master list…');
+  let text = null, lastErr = null;
+  for (const wrap of PROXIES) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 30000);
+      const res = await fetch(wrap(NSE_LIST_URL), { signal: ctrl.signal });
+      clearTimeout(timer);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      text = await res.text();
+      if (!text.includes('SYMBOL')) throw new Error('unexpected response');
+      break;
+    } catch (e) { lastErr = e; text = null; }
+  }
+  if (!text) throw lastErr || new Error('could not download NSE list');
+  const list = [];
+  for (const line of text.split(/\r?\n/).slice(1)) {
+    if (!/,\s*EQ\s*,/.test(line)) continue;            // EQ series only
+    const sym = line.split(',')[0].trim();
+    if (/^[A-Z0-9&-]+$/.test(sym)) list.push(sym + '.NS');
+  }
+  if (list.length < 500) throw new Error('NSE list parse failed');
+  localStorage.setItem(NSE_CACHE_KEY, JSON.stringify({ ts: Date.now(), list }));
+  return list;
+}
+
+async function getScanList() {
+  return $('universeSel').value === 'allnse' ? getAllNseSymbols() : getWatchlist();
+}
+
+/* ════════════════════════════════════════════════════════
+   PATTERN DETECTION — Cup & Handle
+   ════════════════════════════════════════════════════════ */
+function detectCupHandle(bars, tf) {
+  const n = bars.length;
+  const minBars = tf === 'weekly' ? 24 : 30;
+  const minCupLen = tf === 'weekly' ? 10 : 15;
+  if (n < minBars) return null;
+
+  const closes = bars.map(b => b.c);
+  const vols = bars.map(b => b.v);
+  const last = closes[n - 1];
+  let best = null;
+
+  // candidate left rims: local maxima within the first 60% of the window
+  const rimZoneEnd = Math.min(Math.floor(n * 0.6), n - 3);
+  for (let li = 2; li < rimZoneEnd; li++) {
+    if (!(closes[li] >= closes[li - 1] && closes[li] >= closes[li - 2] &&
+          closes[li] >= closes[li + 1] && closes[li] >= closes[li + 2])) continue;
+    const rim = closes[li];
+
+    // cup bottom between left rim and near-end
+    let bi = -1, bottom = Infinity;
+    for (let i = li + 1; i < n - 3; i++) {
+      if (closes[i] < bottom) { bottom = closes[i]; bi = i; }
+    }
+    if (bi < 0) continue;
+    const depth = (rim - bottom) / rim;
+    if (depth < 0.15 || depth > 0.55) continue;          // ≥15% drop, not a crash
+
+    // right rim: first recovery to within 5% of the left rim
+    let ri = -1;
+    for (let i = bi + 1; i <= n - 2; i++) {
+      if (closes[i] >= rim * 0.95) { ri = i; break; }
+    }
+    if (ri < 0) continue;
+    const cupLen = ri - li;
+    if (cupLen < minCupLen) continue;
+
+    // bottom should sit roughly mid-cup (rules out pure V at an edge)
+    const pos = (bi - li) / cupLen;
+    if (pos < 0.2 || pos > 0.85) continue;
+
+    // handle: pullback after the right rim
+    const handleSpan = tf === 'weekly' ? 10 : 20;
+    const hEnd = Math.min(ri + handleSpan, n - 1);
+    let hi = -1, handleLow = Infinity;
+    for (let i = ri + 1; i <= hEnd; i++) {
+      if (closes[i] < handleLow) { handleLow = closes[i]; hi = i; }
+    }
+    if (hi < 0) continue;
+    const rimRef = closes[ri];
+    const hDepth = (rimRef - handleLow) / rimRef;
+    if (hDepth < 0.03 || hDepth > 0.18) continue;
+    // handle must hold the upper half of the cup
+    if (handleLow < bottom + 0.5 * (rim - bottom)) continue;
+    const hDur = hi - ri;
+
+    // stage: completed breakout, or a live pre-breakout setup
+    const breakoutPct = (last - rim) / rim * 100;   // negative while below the rim
+    let stage;
+    if (last > rim) {
+      // freshness: handle low recent, or price was still at/under rim within last 8 bars
+      let fresh = (n - 1 - hi) <= 12;
+      if (!fresh) {
+        for (let i = Math.max(0, n - 8); i < n - 1; i++) {
+          if (closes[i] <= rim) { fresh = true; break; }
+        }
+      }
+      if (!fresh) continue;
+      stage = 'breakout';
+    } else {
+      // pre-breakout: no close above the rim since the right rim (would be a done/failed
+      // breakout), handle still young, and price holding above handle support
+      let brokeEarlier = false;
+      for (let i = ri + 1; i < n; i++) {
+        if (closes[i] > rim) { brokeEarlier = true; break; }
+      }
+      if (brokeEarlier) continue;
+      if (n - 1 - ri > handleSpan) continue;
+      if (last < handleLow * 0.985) continue;
+      stage = (rim - last) / rim <= 0.03 ? 'imminent' : 'forming';
+    }
+
+    // volume confirmation
+    const cupVol = avg(vols.slice(li, ri + 1));
+    const recentVol = avg(vols.slice(n - 3));
+    const volRatio = cupVol > 0 ? recentVol / cupVol : 1;
+
+    // U-shape: smoothed cup should spend meaningful time near the bottom
+    const sm = smooth(closes.slice(li, ri + 1), tf === 'weekly' ? 3 : 5);
+    let near = 0;
+    for (const v of sm) {
+      if ((v - bottom) / (rim - bottom) < 0.35) near++;
+    }
+    const nearFrac = near / sm.length;
+    const shape = scoreRange(nearFrac, 0.06, 0.15, 0.55, 0.9);
+    const symmetry = scoreRange(pos, 0.15, 0.35, 0.65, 0.9);
+    const uScore = 0.7 * shape + 0.3 * symmetry;
+    if (uScore < 0.3) continue;                          // reject V-shaped cups
+
+    const depthScore = scoreRange(depth, 0.12, 0.18, 0.35, 0.55);
+    const handleScore = 0.6 * scoreRange(hDepth, 0.02, 0.05, 0.15, 0.20) +
+                        0.4 * (tf === 'weekly'
+                          ? scoreRange(hDur, 0, 2, 8, 12)
+                          : scoreRange(hDur, 1, 4, 16, 25));
+    // breakout leg: strength above the rim, or proximity to it for live setups
+    const breakoutScore = stage === 'breakout'
+      ? clamp01(breakoutPct / 5)
+      : clamp01(1 + breakoutPct / 15);
+    // volume leg: expansion confirms a breakout; contraction is what you want in a handle
+    const volScore = stage === 'breakout'
+      ? clamp01((volRatio - 0.8) / 0.7)
+      : clamp01((1.2 - volRatio) / 0.6);
+    const confidence = Math.round(100 * (
+      0.20 * depthScore + 0.25 * uScore + 0.20 * handleScore +
+      0.20 * breakoutScore + 0.15 * volScore));
+
+    if (!best || confidence > best.confidence) {
+      best = {
+        type: 'cup-handle', confidence, stage,
+        leftRimIdx: li, bottomIdx: bi, rightRimIdx: ri, handleLowIdx: hi,
+        rim, bottom, handleLow,
+        depthPct: depth * 100, handleDepthPct: hDepth * 100, uScore,
+        breakoutPct, volRatio,
+        volumeConfirmed: stage === 'breakout' ? volRatio >= 1.2 : volRatio <= 0.85,
+      };
+    }
+  }
+  return best;
+}
+
+/* ════════════════════════════════════════════════════════
+   PATTERN DETECTION — Double Bottom
+   ════════════════════════════════════════════════════════ */
+function detectDoubleBottom(bars, tf) {
+  const n = bars.length;
+  const minBars = tf === 'weekly' ? 24 : 30;
+  if (n < minBars) return null;
+  const k = tf === 'weekly' ? 2 : 3;             // local-minimum half-window
+  const minSep = tf === 'weekly' ? 6 : 15;
+  const maxStale = tf === 'weekly' ? 15 : 35;    // max bars since 2nd bottom (pre-breakout)
+  const maxFreshBo = tf === 'weekly' ? 8 : 15;   // max bars since breakout
+  const wickTol = tf === 'weekly' ? 0.08 : 0.05; // close must sit near the low
+
+  const closes = bars.map(b => b.c);
+  const lows = bars.map(b => b.l);
+  const vols = bars.map(b => b.v);
+  const last = closes[n - 1];
+
+  // local minima on lows whose close sits near the low (rejects flash-crash wicks)
+  const minima = [];
+  for (let i = k; i < n - k; i++) {
+    let ok = (closes[i] - lows[i]) / lows[i] <= wickTol;
+    for (let d = 1; ok && d <= k; d++) {
+      if (lows[i] > lows[i - d] || lows[i] > lows[i + d]) ok = false;
+    }
+    if (ok) minima.push(i);
+  }
+
+  let best = null;
+  for (let a = 0; a < minima.length; a++) {
+    for (let b = a + 1; b < minima.length; b++) {
+      const i = minima[a], j = minima[b];
+      const sep = j - i;
+      if (sep < minSep) continue;
+      const l1 = lows[i], l2 = lows[j];
+      const diff = Math.abs(l1 - l2) / Math.min(l1, l2);
+      if (diff > 0.03) continue;                 // bottoms must match within 3%
+      const avgLow = (l1 + l2) / 2;
+
+      // reversal context: a real double bottom ends a downtrend — require a
+      // meaningful decline from a prior peak into the first bottom
+      if (i < 3) continue;
+      let ppIdx = 0;
+      for (let m = 1; m < i; m++) if (closes[m] > closes[ppIdx]) ppIdx = m;
+      const decline = (closes[ppIdx] - l1) / closes[ppIdx];
+      if (decline < 0.12) continue;
+      // ...and bottom 1 must be the lowest point since that peak
+      let deeper = false;
+      for (let m = ppIdx; m < i - k; m++) {
+        if (lows[m] < l1 * 0.995) { deeper = true; break; }
+      }
+      if (deeper) continue;
+
+      // neckline = recovery peak between the bottoms, roughly centered (W shape)
+      let ni = -1, neck = -Infinity;
+      for (let m = i + 1; m < j; m++) {
+        if (closes[m] > neck) { neck = closes[m]; ni = m; }
+      }
+      const height = (neck - avgLow) / avgLow;
+      if (height < 0.10) continue;               // peak ≥10% above the lows
+      const npos = (ni - i) / sep;
+      if (npos < 0.2 || npos > 0.8) continue;
+      // the two bottoms must be distinct: the middle of the W stays above them
+      let blurred = false;
+      for (let m = i + k + 1; m < j - k; m++) {
+        if (lows[m] < Math.min(l1, l2) * 1.02) { blurred = true; break; }
+      }
+      if (blurred) continue;
+
+      // pattern must stay intact after the second bottom
+      let intact = true, bo = -1;
+      for (let m = j + 1; m < n; m++) {
+        if (closes[m] < avgLow * 0.99) { intact = false; break; }
+        if (bo < 0 && closes[m] > neck) bo = m;
+      }
+      if (!intact) continue;
+
+      // stage: completed breakout, or a live pre-breakout base
+      const breakoutPct = (last - neck) / neck * 100;
+      let stage;
+      if (last > neck) {
+        if (bo < 0 || n - 1 - bo > maxFreshBo) continue;  // stale breakout
+        stage = 'breakout';
+      } else {
+        if (bo >= 0) continue;                   // poked above earlier, fell back: failed
+        if (n - 1 - j > maxStale) continue;      // base went stale
+        if (last < avgLow * 1.01) continue;      // still sitting on the lows
+        stage = (neck - last) / neck <= 0.03 ? 'imminent' : 'forming';
+      }
+
+      // volume: base average vs the breakout (or the recent drift for setups)
+      const baseVol = avg(vols.slice(i, j + 1));
+      const refVol = stage === 'breakout'
+        ? avg(vols.slice(Math.max(bo - 1, 0), Math.min(bo + 2, n)))
+        : avg(vols.slice(n - 3));
+      const volRatio = baseVol > 0 ? refVol / baseVol : 1;
+      // classic confirmation: lighter volume on the second bottom than the first
+      const v1 = avg(vols.slice(Math.max(i - k, 0), i + k + 1));
+      const v2 = avg(vols.slice(Math.max(j - k, 0), j + k + 1));
+      const dryUpScore = v1 > 0 ? clamp01((1.1 - v2 / v1) / 0.5) : 0.5;
+
+      const simScore = clamp01(1 - diff / 0.03);
+      const heightScore = scoreRange(height, 0.08, 0.12, 0.30, 0.50);
+      const sepScore = tf === 'weekly'
+        ? scoreRange(sep, 5, 8, 40, 70)
+        : scoreRange(sep, 12, 20, 90, 130);
+      const downtrendScore = scoreRange(decline, 0.10, 0.15, 0.40, 0.60);
+      const structureScore = scoreRange(npos, 0.15, 0.30, 0.70, 0.85);
+      const breakoutScore = stage === 'breakout'
+        ? clamp01(breakoutPct / 5)
+        : clamp01(1 + breakoutPct / 15);
+      const volScore = stage === 'breakout'
+        ? clamp01((volRatio - 0.8) / 0.7)
+        : clamp01((1.2 - volRatio) / 0.6);
+      const confidence = Math.round(100 * (
+        0.20 * simScore + 0.15 * heightScore + 0.10 * sepScore +
+        0.15 * downtrendScore + 0.10 * structureScore +
+        0.15 * breakoutScore + 0.10 * volScore + 0.05 * dryUpScore));
+
+      if (!best || confidence > best.confidence) {
+        best = {
+          type: 'double-bottom', confidence, stage,
+          bottom1Idx: i, bottom2Idx: j, necklineIdx: ni, breakoutIdx: bo,
+          low1: l1, low2: l2, neckline: neck,
+          heightPct: height * 100, diffPct: diff * 100, declinePct: decline * 100,
+          breakoutPct, volRatio,
+          volumeConfirmed: stage === 'breakout' ? volRatio >= 1.2 : volRatio <= 0.85,
+        };
+      }
+    }
+  }
+  return best;
+}
+
+/* ════════════════════════════════════════════════════════
+   SCAN ENGINE
+   ════════════════════════════════════════════════════════ */
+function scanSymbolData(symbol, dailyBars, weeklyBars) {
+  const bestByType = {};
+  const configs = [
+    { tf: 'daily', bars: dailyBars, windows: DAILY_WINDOWS },
+    { tf: 'weekly', bars: weeklyBars, windows: WEEKLY_WINDOWS },
+  ];
+  for (const cfg of configs) {
+    if (!cfg.bars) continue;
+    for (const win of cfg.windows) {
+      const slice = cfg.bars.slice(-win);
+      for (const detect of [detectCupHandle, detectDoubleBottom]) {
+        const p = detect(slice, cfg.tf);
+        if (!p || p.confidence < MIN_CONFIDENCE) continue;
+        const cur = bestByType[p.type];
+        if (!cur || p.confidence > cur.confidence) {
+          bestByType[p.type] = {
+            ...p,
+            id: symbol + '|' + p.type,
+            symbol, tf: cfg.tf, windowSize: slice.length, bars: slice,
+            lastClose: slice[slice.length - 1].c,
+            asOf: slice[slice.length - 1].t,
+          };
+        }
+      }
+    }
+  }
+  return Object.values(bestByType);
+}
+
+// interrupted-scan persistence: progress + results (without bars) survive a reload
+const PENDING_KEY = 'pscan.pending.v1';
+function savePending(list, idx) {
+  try {
+    localStorage.setItem(PENDING_KEY, JSON.stringify({
+      idx, list,
+      results: STATE.results.map(r => ({ ...r, bars: null })),
+    }));
+  } catch (e) { /* storage full — scan still works, just won't resume */ }
+}
+function loadPending() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PENDING_KEY));
+    if (p && Array.isArray(p.list) && p.idx > 0 && p.idx < p.list.length) return p;
+  } catch (e) { /* corrupt */ }
+  return null;
+}
+function clearPending() { localStorage.removeItem(PENDING_KEY); }
+
+async function scanWatchlist() {
+  if (STATE.scanning) { STATE.cancel = true; return; }
+  let list;
+  try {
+    list = await getScanList();
+  } catch (e) {
+    setStatus('Could not load scan universe — ' + e.message);
+    return;
+  }
+  STATE.results = [];
+  STATE.selectedId = null;
+  renderResults();
+  clearChart();
+  await runScan(list, 0);
+}
+
+async function resumePendingScan() {
+  const pend = loadPending();
+  if (!pend || STATE.scanning) return;
+  STATE.results = pend.results;
+  renderResults();
+  await runScan(pend.list, pend.idx);
+}
+
+async function runScan(list, startIdx) {
+  STATE.scanning = true;
+  STATE.cancel = false;
+
+  const btn = $('scanBtn');
+  btn.textContent = '■ Stop Scan';
+  btn.classList.remove('primary');
+  btn.classList.add('danger');
+
+  const errors = [];
+  let done = startIdx;
+  const t0 = Date.now();
+  $('progressTrack').style.display = 'block';
+  setProgress(startIdx / list.length * 100);
+  setStatus(`Scanning ${startIdx}/${list.length}…`);
+
+  for (let b = startIdx; b < list.length && !STATE.cancel; b += BATCH_SIZE) {
+    const batch = list.slice(b, b + BATCH_SIZE);
+    await Promise.all(batch.map(async sym => {
+      try {
+        const [daily, weekly] = await Promise.all([
+          fetchBars(sym, '1y', '1d'),
+          fetchBars(sym, '2y', '1wk'),
+        ]);
+        const found = scanSymbolData(sym, daily, weekly);
+        if (found.length) {
+          STATE.results.push(...found);
+          renderResults();
+        }
+      } catch (e) {
+        errors.push(`${sym}: ${e.message}`);
+      }
+      done++;
+      let eta = '';
+      if (list.length > 200 && done - startIdx >= 10 && done < list.length) {
+        const minLeft = Math.ceil((Date.now() - t0) / (done - startIdx) * (list.length - done) / 60000);
+        eta = ` · ~${minLeft} min left`;
+      }
+      setStatus(`Scanning ${done}/${list.length} — ${STATE.results.length} pattern${STATE.results.length === 1 ? '' : 's'} found${eta}`);
+      setProgress(done / list.length * 100);
+    }));
+    savePending(list, b + BATCH_SIZE);
+    // skip the politeness delay when the tab is hidden: background pages throttle
+    // setTimeout chains to ~1/min, which would strangle the scan
+    if (b + BATCH_SIZE < list.length && !STATE.cancel && !document.hidden) await sleep(BATCH_DELAY_MS);
+  }
+  clearPending();
+
+  STATE.scanning = false;
+  btn.textContent = '▶ Scan';
+  btn.classList.add('primary');
+  btn.classList.remove('danger');
+  $('progressTrack').style.display = 'none';
+
+  const errNote = errors.length ? ` · ${errors.length} fetch error${errors.length === 1 ? '' : 's'} (see console)` : '';
+  const nFound = `${STATE.results.length} pattern${STATE.results.length === 1 ? '' : 's'}`;
+  setStatus(STATE.cancel
+    ? `Scan stopped — ${nFound} found${errNote}`
+    : `Scan complete — ${nFound} across ${done} stocks${errNote}`);
+  if (errors.length) console.warn('Fetch errors:\n' + errors.join('\n'));
+}
+
+async function addSymbol() {
+  const sym = normalizeSymbol($('addInput').value);
+  if (!sym) return;
+  $('addInput').value = '';
+  const wl = getWatchlist();
+  if (!wl.includes(sym)) { wl.push(sym); saveWatchlist(wl); refreshUniverseLabel(); }
+  setStatus(`Fetching ${sym}…`);
+  try {
+    const [daily, weekly] = await Promise.all([
+      fetchBars(sym, '1y', '1d'),
+      fetchBars(sym, '2y', '1wk'),
+    ]);
+    const found = scanSymbolData(sym, daily, weekly);
+    STATE.results = STATE.results.filter(r => r.symbol !== sym).concat(found);
+    renderResults();
+    setStatus(found.length
+      ? `${sym}: ${found.length} pattern${found.length === 1 ? '' : 's'} found (added to watchlist)`
+      : `${sym}: no qualifying patterns right now (added to watchlist)`);
+  } catch (e) {
+    setStatus(`${sym}: fetch failed — ${e.message}`);
+  }
+}
+
+/* ════════════════════════════════════════════════════════
+   RESULTS LIST
+   ════════════════════════════════════════════════════════ */
+const STAGE_RANK = { imminent: 0, forming: 1, breakout: 2 };
+const stageRank = r => STAGE_RANK[r.stage] ?? 2;
+
+function filteredSortedResults() {
+  let list = STATE.results;
+  if (STATE.filter !== 'all') list = list.filter(r => r.type === STATE.filter);
+  list = [...list];
+  if (STATE.sort === 'stage') list.sort((a, b) => stageRank(a) - stageRank(b) || b.confidence - a.confidence);
+  else if (STATE.sort === 'confidence') list.sort((a, b) => b.confidence - a.confidence || a.symbol.localeCompare(b.symbol));
+  else if (STATE.sort === 'symbol') list.sort((a, b) => a.symbol.localeCompare(b.symbol) || b.confidence - a.confidence);
+  else list.sort((a, b) => a.type.localeCompare(b.type) || b.confidence - a.confidence);
+  return list;
+}
+
+function renderResults() {
+  const host = $('resultsList');
+  const list = filteredSortedResults();
+  if (!list.length) {
+    host.innerHTML = `<div class="empty-msg">${STATE.results.length
+      ? 'No results match this filter.'
+      : 'No patterns yet.<br>Hit <b>▶ Scan Watchlist</b> to start.'}</div>`;
+    return;
+  }
+  host.innerHTML = list.map(r => {
+    const isCup = r.type === 'cup-handle';
+    const confCls = r.confidence >= 70 ? 'hi' : r.confidence >= 55 ? 'mid' : 'lo';
+    const barColor = r.confidence >= 70 ? COLORS.tealBright : r.confidence >= 55 ? COLORS.amber : COLORS.muted;
+    const tfChip = (r.tf === 'daily' ? 'D' : 'W') + '·' + r.windowSize;
+    return `
+    <div class="card${r.id === STATE.selectedId ? ' active' : ''}" data-id="${r.id}">
+      <div class="row1">
+        <span class="sym">${r.symbol.replace(/\.(NS|BO)$/, '')}</span>
+        <span class="badge ${isCup ? 'cup' : 'dbl'}">${isCup ? 'CUP+HANDLE' : 'DBL BOTTOM'}</span>
+        <span class="conf ${confCls}">${r.confidence}%</span>
+      </div>
+      <div class="row2">
+        <span class="chip">${tfChip}</span>
+        ${r.stage === 'imminent' ? '<span class="chip hot">⚡ NEAR RIM</span>'
+          : r.stage === 'forming' ? '<span class="chip blue">FORMING</span>'
+          : '<span class="chip green">BO ✓</span>'}
+        <span class="chip ${r.breakoutPct >= 0 ? 'green' : 'amber'}">${r.breakoutPct >= 0
+          ? '+' + r.breakoutPct.toFixed(1) + '%'
+          : Math.abs(r.breakoutPct).toFixed(1) + '% to ' + (isCup ? 'rim' : 'neck')}</span>
+        <span class="chip${r.volumeConfirmed ? ' green' : ''}">${r.volRatio.toFixed(1)}× vol</span>
+        <div class="confbar"><div style="width:${r.confidence}%;background:${barColor}"></div></div>
+      </div>
+    </div>`;
+  }).join('');
+
+  host.querySelectorAll('.card').forEach(el =>
+    el.addEventListener('click', () => selectResult(el.dataset.id)));
+}
+
+async function selectResult(id) {
+  STATE.selectedId = id;
+  renderResults();
+  const r = STATE.results.find(x => x.id === id);
+  if (!r) return;
+  if (!r.bars) {
+    // result was restored from a resumed scan — re-fetch its chart window
+    try {
+      setStatus(`Loading ${r.symbol} chart data…`);
+      const bars = r.tf === 'daily'
+        ? await fetchBars(r.symbol, '1y', '1d')
+        : await fetchBars(r.symbol, '2y', '1wk');
+      r.bars = bars.slice(-r.windowSize);
+      setStatus(`${r.symbol} loaded`);
+    } catch (e) {
+      setStatus(`${r.symbol}: chart data fetch failed — ${e.message}`);
+      return;
+    }
+  }
+  showResult(r);
+}
+
+/* ════════════════════════════════════════════════════════
+   CHART + INFO PANEL
+   ════════════════════════════════════════════════════════ */
+function clearChart() {
+  if (priceChart) { priceChart.destroy(); priceChart = null; }
+  if (volChart) { volChart.destroy(); volChart = null; }
+  $('chartEmpty').style.display = 'flex';
+  $('volWrap').style.display = 'none';
+  $('infoPanel').style.display = 'none';
+}
+
+function pointAnno(x, y, color) {
+  return {
+    type: 'point', xValue: x, yValue: y, radius: 5,
+    backgroundColor: color + 'cc', borderColor: color, borderWidth: 1.5,
+  };
+}
+
+function buildAnnotations(r) {
+  const n = r.bars.length;
+  const A = {};
+  if (r.type === 'cup-handle') {
+    A.rimLine = {
+      type: 'line', yMin: r.rim, yMax: r.rim, xMin: r.leftRimIdx, xMax: n - 1,
+      borderColor: COLORS.teal, borderDash: [6, 4], borderWidth: 1.5,
+      label: { display: true, content: 'Rim ' + fmtPrice(r.rim), position: 'start',
+               backgroundColor: 'rgba(13,40,38,.9)', color: COLORS.tealBright,
+               font: { size: 10, family: MONO }, padding: 4 },
+    };
+    A.leftRim = pointAnno(r.leftRimIdx, r.rim, COLORS.teal);
+    A.rightRim = pointAnno(r.rightRimIdx, r.bars[r.rightRimIdx].c, COLORS.teal);
+    A.bottom = pointAnno(r.bottomIdx, r.bottom, COLORS.amber);
+    A.handleBox = {
+      type: 'box',
+      xMin: r.rightRimIdx, xMax: Math.min(r.handleLowIdx + 1, n - 1),
+      yMin: r.handleLow * 0.995, yMax: r.rim * 1.005,
+      backgroundColor: 'rgba(255,183,77,.08)', borderColor: 'rgba(255,183,77,.45)', borderWidth: 1,
+      label: { display: true, content: 'Handle', position: { x: 'center', y: 'start' },
+               color: '#ffd9a0', font: { size: 9 } },
+    };
+  } else {
+    A.neckline = {
+      type: 'line', yMin: r.neckline, yMax: r.neckline, xMin: r.bottom1Idx, xMax: n - 1,
+      borderColor: COLORS.violet, borderDash: [6, 4], borderWidth: 1.5,
+      label: { display: true, content: 'Neckline ' + fmtPrice(r.neckline), position: 'start',
+               backgroundColor: 'rgba(35,28,58,.9)', color: COLORS.violet,
+               font: { size: 10, family: MONO }, padding: 4 },
+    };
+    A.bottom1 = pointAnno(r.bottom1Idx, r.low1, COLORS.amber);
+    A.bottom2 = pointAnno(r.bottom2Idx, r.low2, COLORS.amber);
+    A.peak = pointAnno(r.necklineIdx, r.neckline, COLORS.violet);
+  }
+  A.breakoutLabel = {
+    type: 'label', xValue: n - 1, yValue: r.lastClose,
+    content: r.breakoutPct >= 0
+      ? '▲ +' + r.breakoutPct.toFixed(1) + '%'
+      : '△ ' + Math.abs(r.breakoutPct).toFixed(1) + (r.type === 'cup-handle' ? '% to rim' : '% to neck'),
+    color: r.breakoutPct >= 0 ? COLORS.tealBright : COLORS.amber,
+    font: { size: 11, weight: 'bold', family: MONO },
+    position: { x: 'end', y: 'center' }, xAdjust: -6, yAdjust: -16,
+  };
+  return A;
+}
+
+function showResult(r) {
+  clearChart();
+  $('chartEmpty').style.display = 'none';
+  $('volWrap').style.display = 'block';
+
+  const labels = r.bars.map(b => fmtDateAxis(b.t, r.tf));
+  const fullDates = r.bars.map(b => fmtDateFull(b.t));
+
+  // candlesticks via floating bars: thick body (open↔close) + thin wick (low↔high)
+  const candleColors = r.bars.map(b => b.c >= b.o ? COLORS.teal : COLORS.red);
+  const priceLo = Math.min(...r.bars.map(b => b.l));
+  const priceHi = Math.max(...r.bars.map(b => b.h));
+  const minBody = (priceHi - priceLo) * 0.002;          // keep doji bodies visible
+
+  priceChart = new Chart($('priceChart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          data: r.bars.map(b => {
+            const lo = Math.min(b.o, b.c), hi = Math.max(b.o, b.c);
+            return [lo, Math.max(hi, lo + minBody)];
+          }),
+          backgroundColor: candleColors, grouped: false,
+          barPercentage: 0.85, categoryPercentage: 0.9,
+          borderWidth: 0, borderSkipped: false,
+        },
+        {
+          data: r.bars.map(b => [b.l, b.h]),
+          backgroundColor: candleColors, grouped: false,
+          barPercentage: 0.15, categoryPercentage: 0.9,
+          borderWidth: 0, borderSkipped: false,
+        },
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1a2030', borderColor: COLORS.grid, borderWidth: 1,
+          titleFont: { family: MONO }, bodyFont: { family: MONO },
+          filter: item => item.datasetIndex === 0,
+          callbacks: {
+            title: items => items.length ? fullDates[items[0].dataIndex] : '',
+            label: item => {
+              const b = r.bars[item.dataIndex];
+              return [' O ' + fmtPrice(b.o), ' H ' + fmtPrice(b.h),
+                      ' L ' + fmtPrice(b.l), ' C ' + fmtPrice(b.c)];
+            },
+          },
+        },
+        annotation: { annotations: buildAnnotations(r) },
+      },
+      scales: {
+        x: {
+          ticks: { color: COLORS.muted, maxTicksLimit: 10, maxRotation: 0, font: { size: 10, family: MONO } },
+          grid: { color: COLORS.grid },
+        },
+        y: {
+          position: 'right',
+          // bar charts default to a zero baseline — pin the scale to the price range instead
+          min: priceLo - (priceHi - priceLo) * 0.04,
+          max: priceHi + (priceHi - priceLo) * 0.04,
+          ticks: { color: COLORS.muted, font: { size: 10, family: MONO }, callback: v => '₹' + Math.round(v).toLocaleString('en-IN') },
+          grid: { color: COLORS.grid },
+        },
+      },
+    },
+  });
+
+  // volume sub-chart, colored to match candle direction
+  const volColors = r.bars.map(b =>
+    b.c >= b.o ? 'rgba(38,166,154,.55)' : 'rgba(239,83,80,.55)');
+  volChart = new Chart($('volChart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{ data: r.bars.map(b => b.v), backgroundColor: volColors, borderWidth: 0 }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1a2030',
+          callbacks: {
+            title: items => fullDates[items[0].dataIndex],
+            label: item => ' Vol ' + fmtVol(item.parsed.y),
+          },
+        },
+      },
+      scales: {
+        x: { display: false },
+        y: {
+          position: 'right',
+          ticks: { color: COLORS.muted, maxTicksLimit: 3, font: { size: 9, family: MONO }, callback: fmtVol },
+          grid: { display: false },
+        },
+      },
+    },
+  });
+
+  renderInfoPanel(r);
+}
+
+function renderInfoPanel(r) {
+  const panel = $('infoPanel');
+  panel.style.display = 'block';
+  const isCup = r.type === 'cup-handle';
+  const bars = r.bars;
+  const cards = [];
+
+  cards.push(card('Pattern', isCup ? 'Cup & Handle' : 'Double Bottom',
+    `${r.tf} · ${r.windowSize} bars · as of ${fmtDateFull(r.asOf)}`, isCup ? 'green' : 'violet'));
+  const trigger = isCup ? r.rim : r.neckline;
+  const triggerName = isCup ? 'rim' : 'neckline';
+  cards.push(r.stage === 'imminent'
+    ? card('Stage', '⚡ Near breakout', `watch for a close above ${fmtPrice(trigger)}`, 'amber')
+    : r.stage === 'forming'
+      ? card('Stage', isCup ? 'Handle forming' : 'Base forming',
+             'setup in progress — not yet actionable', '')
+      : card('Stage', 'Breakout done', `closed above the ${triggerName}`, 'green'));
+  cards.push(card('Confidence', r.confidence + '%',
+    r.confidence >= 70 ? 'strong setup' : r.confidence >= 55 ? 'decent setup' : 'borderline setup',
+    r.confidence >= 70 ? 'green' : r.confidence >= 55 ? 'amber' : ''));
+
+  if (isCup) {
+    cards.push(card('Rim (breakout level)', fmtPrice(r.rim), 'left rim ' + fmtDateFull(bars[r.leftRimIdx].t)));
+    cards.push(card('Cup bottom', fmtPrice(r.bottom),
+      `−${r.depthPct.toFixed(1)}% depth · ${fmtDateFull(bars[r.bottomIdx].t)}`, 'amber'));
+    cards.push(card('Handle low', fmtPrice(r.handleLow),
+      `−${r.handleDepthPct.toFixed(1)}% pullback · ${fmtDateFull(bars[r.handleLowIdx].t)}`));
+  } else {
+    cards.push(card('Neckline (breakout level)', fmtPrice(r.neckline),
+      `+${r.heightPct.toFixed(1)}% above lows · ${fmtDateFull(bars[r.necklineIdx].t)}`, 'violet'));
+    cards.push(card('Bottom 1', fmtPrice(r.low1), fmtDateFull(bars[r.bottom1Idx].t), 'amber'));
+    cards.push(card('Bottom 2', fmtPrice(r.low2),
+      `${fmtDateFull(bars[r.bottom2Idx].t)} · lows match within ${r.diffPct.toFixed(1)}%`, 'amber'));
+    cards.push(card('Prior downtrend', '−' + r.declinePct.toFixed(1) + '%',
+      'decline into bottom 1 — reversal context', 'red'));
+  }
+
+  cards.push(card('Current price', fmtPrice(r.lastClose), 'last close'));
+  if (r.breakoutPct >= 0) {
+    cards.push(card('Breakout strength', '+' + r.breakoutPct.toFixed(2) + '%',
+      'above ' + (isCup ? 'rim' : 'neckline'),
+      r.breakoutPct >= 3 ? 'green' : r.breakoutPct >= 1 ? 'amber' : ''));
+  } else {
+    cards.push(card('Distance to ' + triggerName, Math.abs(r.breakoutPct).toFixed(2) + '% below',
+      'buy trigger: close above ' + fmtPrice(trigger),
+      r.stage === 'imminent' ? 'amber' : ''));
+  }
+  if (r.stage !== 'breakout') {
+    cards.push(card('Volume', r.volRatio.toFixed(2) + '× base avg',
+      r.volumeConfirmed ? '✓ drying up in the ' + (isCup ? 'handle' : 'base') + ' (healthy)' : '— still elevated; want it drying up',
+      r.volumeConfirmed ? 'green' : 'amber'));
+  } else {
+    cards.push(card('Volume', r.volRatio.toFixed(2) + '× avg',
+      r.volumeConfirmed ? '✓ breakout volume confirmed' : '✗ below 1.2× — weak confirmation',
+      r.volumeConfirmed ? 'green' : 'red'));
+  }
+
+  panel.innerHTML = '<div class="info-grid">' + cards.join('') + '</div>';
+
+  function card(lbl, val, det, cls = '') {
+    return `<div class="info-card"><div class="lbl">${lbl}</div>` +
+           `<div class="val ${cls}">${val}</div><div class="det">${det}</div></div>`;
+  }
+}
+
+/* ════════════════════════════════════════════════════════
+   CSV EXPORT
+   ════════════════════════════════════════════════════════ */
+function exportResults() {
+  if (!STATE.results.length) { setStatus('Nothing to export — run a scan first.'); return; }
+  const rows = [[
+    'Symbol', 'Pattern', 'Stage', 'Timeframe', 'Window (bars)', 'Confidence %',
+    'Breakout Level', 'Current Price', 'Breakout % (neg = below rim)', 'Volume Ratio', 'Volume Confirmed', 'As Of',
+  ]];
+  for (const r of filteredSortedResults()) {
+    rows.push([
+      r.symbol,
+      r.type === 'cup-handle' ? 'Cup & Handle' : 'Double Bottom',
+      r.stage || 'breakout',
+      r.tf, r.windowSize, r.confidence,
+      (r.type === 'cup-handle' ? r.rim : r.neckline).toFixed(2),
+      r.lastClose.toFixed(2),
+      r.breakoutPct.toFixed(2),
+      r.volRatio.toFixed(2),
+      r.volumeConfirmed ? 'yes' : 'no',
+      new Date(r.asOf).toISOString().slice(0, 10),
+    ]);
+  }
+  const csv = rows.map(row => row.join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'pattern-scan-' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  setStatus(`Exported ${rows.length - 1} row${rows.length === 2 ? '' : 's'} to CSV`);
+}
+
+/* ════════════════════════════════════════════════════════
+   WATCHLIST MODAL
+   ════════════════════════════════════════════════════════ */
+function openModal() {
+  $('wlText').value = getWatchlist().join('\n');
+  updateWlCount();
+  $('modalOverlay').classList.add('show');
+}
+function closeModal() { $('modalOverlay').classList.remove('show'); }
+function parseWlText() {
+  return [...new Set(
+    $('wlText').value.split(/[\s,]+/).map(normalizeSymbol).filter(Boolean)
+  )];
+}
+function updateWlCount() { $('wlCount').textContent = parseWlText().length + ' symbols'; }
+
+/* ════════════════════════════════════════════════════════
+   UI WIRING
+   ════════════════════════════════════════════════════════ */
+function setStatus(msg) { $('status').textContent = msg; }
+function setProgress(pct) { $('progressBar').style.width = pct + '%'; }
+function refreshUniverseLabel() {
+  $('universeSel').options[0].text = `My watchlist (${getWatchlist().length})`;
+}
+
+$('scanBtn').addEventListener('click', scanWatchlist);
+$('addBtn').addEventListener('click', addSymbol);
+$('addInput').addEventListener('keydown', e => { if (e.key === 'Enter') addSymbol(); });
+$('exportBtn').addEventListener('click', exportResults);
+$('sortSel').addEventListener('change', e => { STATE.sort = e.target.value; renderResults(); });
+$('filterSeg').querySelectorAll('button').forEach(btn =>
+  btn.addEventListener('click', () => {
+    STATE.filter = btn.dataset.f;
+    $('filterSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
+    renderResults();
+  }));
+
+$('watchlistBtn').addEventListener('click', openModal);
+$('wlCancel').addEventListener('click', closeModal);
+$('wlText').addEventListener('input', updateWlCount);
+$('wlReset').addEventListener('click', () => {
+  $('wlText').value = DEFAULT_WATCHLIST.join('\n');
+  updateWlCount();
+});
+$('wlSave').addEventListener('click', () => {
+  const list = parseWlText();
+  if (!list.length) { setStatus('Watchlist cannot be empty.'); return; }
+  saveWatchlist(list);
+  refreshUniverseLabel();
+  closeModal();
+  setStatus(`Watchlist saved — ${list.length} symbols`);
+});
+$('modalOverlay').addEventListener('click', e => { if (e.target === $('modalOverlay')) closeModal(); });
+
+refreshUniverseLabel();
+setStatus(`Ready — ${getWatchlist().length} symbols in watchlist`);
+resumePendingScan();   // continue an interrupted scan, if any
+</script>
+</body>
+</html>
